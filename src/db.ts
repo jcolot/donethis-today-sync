@@ -1,0 +1,137 @@
+/**
+ * Per-user SQLite database management with an LRU + idle-TTL pool.
+ *
+ * Each authenticated user gets one database file at
+ * `data/<userId>.db`. We open it lazily on first request, load the
+ * cr-sqlite extension, apply the schema (idempotent), and cache the
+ * handle in-process.
+ *
+ * Pool behaviour:
+ *   • Max simultaneously-open handles capped via `MAX_OPEN_DBS`.
+ *     Eviction is LRU on the *last access timestamp*, which we bump
+ *     on every openUserDb call.
+ *   • Handles idle for more than `IDLE_TTL_MS` get closed by a
+ *     background sweep. Reopening costs ~10 ms (file open + extension
+ *     load + schema replay), small compared to the per-DB ~2 MB
+ *     page cache and 3 FDs we free.
+ *   • Closes are fire-and-forget: SQLite finalises pending
+ *     prepared statements automatically when `Database.close()` runs.
+ *
+ * Both knobs are env-tunable so production can raise/lower without
+ * recompiling. Defaults are spike-comfortable (500 handles, 5 min).
+ */
+
+import Database, { type Database as DBType } from "better-sqlite3";
+import { extensionPath as crsqlitePath } from "@vlcn.io/crsqlite";
+import { readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { envInt } from "./env.ts";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+export const DATA_DIR = resolve(__dirname, "..", "data");
+const SCHEMA_PATH = resolve(__dirname, "schema.sql");
+
+mkdirSync(DATA_DIR, { recursive: true });
+const SCHEMA_SQL = readFileSync(SCHEMA_PATH, "utf8");
+
+const MAX_OPEN_DBS = envInt("SYNC_MAX_OPEN_DBS", 500);
+const IDLE_TTL_MS = envInt("SYNC_IDLE_TTL_MS", 5 * 60 * 1000);
+const SWEEP_INTERVAL_MS = envInt("SYNC_SWEEP_INTERVAL_MS", 60 * 1000);
+
+interface Entry {
+  db: DBType;
+  lastUsed: number;
+}
+
+const pool = new Map<string, Entry>();
+
+function closeEntry(userId: string, entry: Entry) {
+  try {
+    entry.db.close();
+  } catch {
+    // Already closed or in a weird state — nothing we can do.
+  }
+  pool.delete(userId);
+}
+
+function evictLruIfNeeded() {
+  if (pool.size < MAX_OPEN_DBS) return;
+  // Linear scan is fine up to a few thousand entries; if the pool
+  // ever grows past that, swap for a doubly-linked-list LRU.
+  let oldestKey: string | undefined;
+  let oldestStamp = Number.POSITIVE_INFINITY;
+  for (const [key, entry] of pool) {
+    if (entry.lastUsed < oldestStamp) {
+      oldestStamp = entry.lastUsed;
+      oldestKey = key;
+    }
+  }
+  if (oldestKey) {
+    const entry = pool.get(oldestKey)!;
+    closeEntry(oldestKey, entry);
+  }
+}
+
+export function openUserDb(userId: string): DBType {
+  const cached = pool.get(userId);
+  const now = Date.now();
+  if (cached) {
+    cached.lastUsed = now;
+    return cached.db;
+  }
+
+  evictLruIfNeeded();
+
+  const path = resolve(DATA_DIR, `${userId}.db`);
+  const db = new Database(path);
+  db.pragma("journal_mode = WAL");
+  db.loadExtension(crsqlitePath);
+  db.exec(SCHEMA_SQL);
+
+  pool.set(userId, { db, lastUsed: now });
+  return db;
+}
+
+/** Background sweep — closes handles idle longer than IDLE_TTL_MS.
+ *  Idempotent if already started; safe to call multiple times. */
+let sweepTimer: NodeJS.Timeout | null = null;
+export function startPoolSweep() {
+  if (sweepTimer) return;
+  sweepTimer = setInterval(() => {
+    const cutoff = Date.now() - IDLE_TTL_MS;
+    for (const [userId, entry] of pool) {
+      if (entry.lastUsed < cutoff) {
+        closeEntry(userId, entry);
+      }
+    }
+  }, SWEEP_INTERVAL_MS);
+  // Don't keep the process alive just for the sweep — graceful
+  // shutdown should still be possible.
+  sweepTimer.unref?.();
+}
+
+/** Diagnostic helper for /health-style endpoints. */
+export function poolStats(): { open: number; max: number; idleMs: number } {
+  return { open: pool.size, max: MAX_OPEN_DBS, idleMs: IDLE_TTL_MS };
+}
+
+/** Returns the database's current causal version. Clients pass this
+ *  back as `since` on the next pull to receive only newer changes. */
+export function currentVersion(db: DBType): number {
+  const row = db.prepare("SELECT crsql_db_version() AS v").get() as {
+    v: number | bigint;
+  };
+  return Number(row.v);
+}
+
+/** Site id (the random 16-byte identifier cr-sqlite assigns this
+ *  database). Clients need it to filter their own pushed changes
+ *  back out of subsequent pulls. */
+export function siteId(db: DBType): string {
+  const row = db
+    .prepare("SELECT hex(crsql_site_id()) AS s")
+    .get() as { s: string };
+  return row.s;
+}

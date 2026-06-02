@@ -1,0 +1,43 @@
+# cr-sqlite sync server — dev image.
+#
+# Node 22 (cr-sqlite ships prebuilt binaries for current LTS).
+# Source is bind-mounted from the host so `tsx watch` picks up
+# edits without a rebuild; node_modules stays inside the image
+# layer so the host's macOS install (different platform binaries)
+# never bleeds in.
+FROM node:22-bookworm-slim
+
+# better-sqlite3 + crsqlite ship prebuilt binaries, but the install
+# helper still expects `python3` / build tools on uncommon arches.
+# `--no-install-recommends` keeps the layer small; build-essential
+# is the safety net for the rare case where a prebuild is missing.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 build-essential ca-certificates unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install deps first so this layer caches across source edits.
+# crsqlite's own install hook uses removed `assert { type: "json" }`
+# syntax and crashes on Node 22 *before* our postinstall can patch it.
+# So skip lifecycle scripts, patch the helper, then run it ourselves —
+# same sequence as the production Dockerfile.
+COPY package.json package-lock.json ./
+COPY scripts ./scripts
+RUN npm install --ignore-scripts \
+    && node scripts/patch-crsqlite.mjs \
+    && (cd node_modules/@vlcn.io/crsqlite && node nodejs-install-helper.js) \
+    && npm rebuild better-sqlite3
+
+# Source is bind-mounted by docker-compose for live reload; the
+# COPY here exists so `docker build` alone (no compose) produces a
+# self-contained image you can run anywhere.
+COPY src ./src
+COPY tsconfig.json ./
+
+# Per-user SQLite files land under /app/data — exposed as a volume
+# in docker-compose so writes survive container rebuilds.
+RUN mkdir -p /app/data
+
+EXPOSE 4000
+CMD ["npm", "run", "dev"]

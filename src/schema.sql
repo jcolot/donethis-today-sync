@@ -1,0 +1,97 @@
+-- Local schema mirroring the five Strapi content types backing the
+-- todo app: tasks, task_groups, checklists, checklist_items,
+-- checklist_checks. Every table is converted to a cr-sqlite "CRR"
+-- (causally-consistent replicated relation) at the bottom of this
+-- file so writes produce mergeable changesets.
+--
+-- Conventions:
+--   • Primary key is `id` TEXT (mirrors Strapi's documentId — UUID-ish
+--     opaque string, stable across syncs).
+--   • Timestamps are ISO-8601 strings (TEXT). cr-sqlite doesn't care
+--     about types beyond the affinity, and string comparisons are
+--     lexicographic + chronological for ISO-8601.
+--   • Relations are stored as the FK id (TEXT). No foreign key
+--     constraints — cr-sqlite changes can land out of order during
+--     sync, and rejecting an orphan write would break merge.
+--   • Booleans are INTEGER 0/1 (sqlite convention).
+--   • JSON-ish columns (log, location) are TEXT containing JSON.
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id              TEXT PRIMARY KEY NOT NULL,
+  name            TEXT NOT NULL DEFAULT '',
+  description     TEXT,
+  start           TEXT,
+  end             TEXT,
+  start_tz        TEXT,
+  end_tz          TEXT,
+  progress        REAL,
+  duration_minutes INTEGER,
+  auto_transition INTEGER NOT NULL DEFAULT 0,
+  state           TEXT NOT NULL DEFAULT 'todo',
+  priority        TEXT,
+  difficulty      TEXT,
+  log             TEXT,
+  location        TEXT,
+  task_color      TEXT,
+  parent_id       TEXT,
+  group_id        TEXT,
+  checklist_id    TEXT,
+  created_at      TEXT NOT NULL DEFAULT '',
+  updated_at      TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS task_groups (
+  id          TEXT PRIMARY KEY NOT NULL,
+  name        TEXT NOT NULL DEFAULT '',
+  color       TEXT,
+  collapsed   INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL DEFAULT '',
+  updated_at  TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS checklists (
+  id          TEXT PRIMARY KEY NOT NULL,
+  name        TEXT NOT NULL DEFAULT '',
+  description TEXT,
+  color       TEXT,
+  archived    INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL DEFAULT '',
+  updated_at  TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS checklist_items (
+  id           TEXT PRIMARY KEY NOT NULL,
+  checklist_id TEXT NOT NULL DEFAULT '',
+  label        TEXT NOT NULL DEFAULT '',
+  description  TEXT,
+  weight       INTEGER NOT NULL DEFAULT 1,
+  position     INTEGER NOT NULL DEFAULT 0,
+  input_type   TEXT NOT NULL DEFAULT 'check',
+  unit         TEXT,
+  min_value    REAL,
+  max_value    REAL,
+  step_value   REAL,
+  aggregation  TEXT NOT NULL DEFAULT 'last_wins',
+  created_at   TEXT NOT NULL DEFAULT '',
+  updated_at   TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS checklist_checks (
+  id                TEXT PRIMARY KEY NOT NULL,
+  task_id           TEXT NOT NULL DEFAULT '',
+  checklist_item_id TEXT NOT NULL DEFAULT '',
+  checked_at        TEXT NOT NULL DEFAULT '',
+  points            REAL NOT NULL DEFAULT 0,
+  value_num         REAL,
+  created_at        TEXT NOT NULL DEFAULT ''
+);
+
+-- Convert each table to a CRR. Idempotent — `crsql_as_crr` is a no-op
+-- on a table that's already been converted. Must be run AFTER the
+-- table exists and BEFORE any rows are inserted that you want
+-- replicated.
+SELECT crsql_as_crr('tasks');
+SELECT crsql_as_crr('task_groups');
+SELECT crsql_as_crr('checklists');
+SELECT crsql_as_crr('checklist_items');
+SELECT crsql_as_crr('checklist_checks');
