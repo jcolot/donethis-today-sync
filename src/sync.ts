@@ -39,6 +39,7 @@ import {
   currentVersion,
   siteId,
 } from "./db.ts";
+import { isLocked, lock, unlock } from "./locks.ts";
 import { broadcastKick } from "./ws.ts";
 import { envInt } from "./env.ts";
 
@@ -96,9 +97,25 @@ type Change = [
 
 const userIdOf = (ctx: Context): string => ctx.get("userId") as string;
 
+/** Refuse data-moving calls for users who've opted out via
+ *  DELETE /sync/me. Returns null when the caller is unlocked
+ *  (handler proceeds); a 410 response otherwise. */
+function rejectIfLocked(ctx: Context): Response | null {
+  if (!isLocked(userIdOf(ctx))) return null;
+  return ctx.json(
+    {
+      error: "Sync is disabled for this user — server data was deleted.",
+      code: "data_deleted",
+    },
+    410,
+  );
+}
+
 export const sync = new Hono();
 
 sync.get("/state", (ctx) => {
+  const blocked = rejectIfLocked(ctx);
+  if (blocked) return blocked;
   const db = openUserDb(userIdOf(ctx));
   return ctx.json({
     siteId: siteId(db),
@@ -107,6 +124,8 @@ sync.get("/state", (ctx) => {
 });
 
 sync.get("/pull", (ctx) => {
+  const blocked = rejectIfLocked(ctx);
+  if (blocked) return blocked;
   const db = openUserDb(userIdOf(ctx));
   const since = Number(ctx.req.query("since") ?? "0");
   const excludeSite = ctx.req.query("excludeSite") ?? "";
@@ -151,6 +170,8 @@ sync.get("/pull", (ctx) => {
 });
 
 sync.post("/push", async (ctx) => {
+  const blocked = rejectIfLocked(ctx);
+  if (blocked) return blocked;
   const userId = userIdOf(ctx);
   const db = openUserDb(userId);
   const body = (await ctx.req.json()) as { changes?: Change[] };
@@ -303,6 +324,10 @@ sync.post("/push", async (ctx) => {
  */
 sync.delete("/me", (ctx) => {
   const userId = userIdOf(ctx);
+  // Lock first: any racing push from another device would now be
+  // refused (410) instead of repopulating the data we're about to
+  // remove. Lock is idempotent — re-locking a locked user is fine.
+  lock(userId);
   closeUserDb(userId);
   const base = resolve(DATA_DIR, `${userId}.db`);
   let removed = 0;
@@ -314,6 +339,26 @@ sync.delete("/me", (ctx) => {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
     }
   }
+  // Kick other open WS sessions so they re-attempt a sync and pick
+  // up the 410 on their next /pull or /push — that's how device B
+  // learns "sync is now off" without polling.
   broadcastKick(userId);
   return ctx.json({ ok: true, removed });
+});
+
+/**
+ * POST /sync/me/unlock — opt back in to sync after a previous
+ * DELETE /sync/me. This is the explicit re-enable step: the user
+ * had deleted their server-side data, was protected from accidental
+ * re-upload by the lock, and is now consciously choosing to upload
+ * again from this device.
+ *
+ * Idempotent: unlocking an already-unlocked user is a 200 no-op.
+ * The next /push from any of the user's devices will start
+ * repopulating the server with their local data.
+ */
+sync.post("/me/unlock", (ctx) => {
+  const userId = userIdOf(ctx);
+  unlock(userId);
+  return ctx.json({ ok: true });
 });

@@ -25,6 +25,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import jwt from "jsonwebtoken";
 
 import { currentVersion, openUserDb, siteId } from "./db.ts";
+import { isLocked } from "./locks.ts";
 
 const JWT_SECRET = process.env.JWT_SECRET as string; // guaranteed by auth.ts boot check
 
@@ -69,6 +70,19 @@ export function attachWebSocket(server: import("node:http").Server) {
     const userId = userIdFromRequest(req);
     if (!userId) {
       socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+      socket.destroy();
+      return;
+    }
+    if (isLocked(userId)) {
+      // Mirror the HTTP 410 surface for locked users — pre-handshake
+      // rejection so the client never sees an open socket. The
+      // `data_deleted` code matches what /sync/* HTTP returns, so
+      // the client's lockout handler is one code path.
+      socket.write(
+        "HTTP/1.1 410 Gone\r\n" +
+          "Content-Type: application/json\r\n\r\n" +
+          JSON.stringify({ code: "data_deleted" }),
+      );
       socket.destroy();
       return;
     }
