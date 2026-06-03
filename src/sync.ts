@@ -30,9 +30,15 @@
 
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { statSync } from "node:fs";
+import { statSync, unlinkSync } from "node:fs";
 import { resolve } from "node:path";
-import { DATA_DIR, openUserDb, currentVersion, siteId } from "./db.ts";
+import {
+  DATA_DIR,
+  closeUserDb,
+  openUserDb,
+  currentVersion,
+  siteId,
+} from "./db.ts";
 import { broadcastKick } from "./ws.ts";
 import { envInt } from "./env.ts";
 
@@ -271,4 +277,43 @@ sync.post("/push", async (ctx) => {
   broadcastKick(userId);
 
   return ctx.json({ version: currentVersion(db) });
+});
+
+/**
+ * DELETE /sync/me — remove every byte of data this server holds for
+ * the caller. Used by the client's "delete from server" / "delete
+ * everywhere" flows.
+ *
+ * Sequence:
+ *   1. Close the user's DB handle if it's in the pool. Without this
+ *      the file stays open and the WAL/journal siblings would be
+ *      recreated by the still-live connection right after we unlink.
+ *   2. Unlink the main .db file + any sibling -wal / -shm files.
+ *      Each unlink is wrapped individually: ENOENT for a missing
+ *      sibling is normal and shouldn't fail the whole call.
+ *   3. Broadcast a "kick" so any other open WS sessions of this user
+ *      attempt a sync immediately — the next thing they see is a
+ *      fresh, empty DB, so their state diverges and a `pull` is the
+ *      cheapest way to surface that.
+ *
+ * Idempotent: calling twice in a row is fine — the second call finds
+ * no handle to close and no files to unlink, and returns the same
+ * shape. The next `openUserDb(userId)` call recreates the file lazily
+ * with an empty schema.
+ */
+sync.delete("/me", (ctx) => {
+  const userId = userIdOf(ctx);
+  closeUserDb(userId);
+  const base = resolve(DATA_DIR, `${userId}.db`);
+  let removed = 0;
+  for (const path of [base, `${base}-wal`, `${base}-shm`]) {
+    try {
+      unlinkSync(path);
+      removed++;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+  }
+  broadcastKick(userId);
+  return ctx.json({ ok: true, removed });
 });

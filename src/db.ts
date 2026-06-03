@@ -117,6 +117,18 @@ export function poolStats(): { open: number; max: number; idleMs: number } {
   return { open: pool.size, max: MAX_OPEN_DBS, idleMs: IDLE_TTL_MS };
 }
 
+/** Close (if open) and forget the user's DB handle. Used by the
+ *  delete-my-data endpoint before it unlinks the file on disk —
+ *  without closing first, the file would still be held open and
+ *  Windows / WAL semantics would make the delete hostile to
+ *  in-flight queries. Returns whether a handle was actually closed. */
+export function closeUserDb(userId: string): boolean {
+  const entry = pool.get(userId);
+  if (!entry) return false;
+  closeEntry(userId, entry);
+  return true;
+}
+
 /** Returns the database's current causal version. Clients pass this
  *  back as `since` on the next pull to receive only newer changes. */
 export function currentVersion(db: DBType): number {
