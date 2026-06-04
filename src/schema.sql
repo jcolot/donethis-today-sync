@@ -86,6 +86,19 @@ CREATE TABLE IF NOT EXISTS checklist_checks (
   created_at        TEXT NOT NULL DEFAULT ''
 );
 
+-- Append-only activity feed: one row per task event (creation, state
+-- change, …). Distinct rows merge cleanly under cr-sqlite, unlike the
+-- per-task `tasks.log` JSON column (last-writer-wins).
+CREATE TABLE IF NOT EXISTS activity_log (
+  id          TEXT PRIMARY KEY NOT NULL,
+  task_id     TEXT NOT NULL DEFAULT '',
+  type        TEXT NOT NULL DEFAULT '',
+  state       TEXT,
+  warning     TEXT,
+  detail      TEXT,
+  created_at  TEXT NOT NULL DEFAULT ''
+);
+
 -- Convert each table to a CRR. Idempotent — `crsql_as_crr` is a no-op
 -- on a table that's already been converted. Must be run AFTER the
 -- table exists and BEFORE any rows are inserted that you want
@@ -95,3 +108,4 @@ SELECT crsql_as_crr('task_groups');
 SELECT crsql_as_crr('checklists');
 SELECT crsql_as_crr('checklist_items');
 SELECT crsql_as_crr('checklist_checks');
+SELECT crsql_as_crr('activity_log');
