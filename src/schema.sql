@@ -36,6 +36,19 @@ CREATE TABLE IF NOT EXISTS tasks (
   parent_id       TEXT,
   group_id        TEXT,
   checklist_id    TEXT,
+  -- Recurrence: a cron expression on the SOURCE task; generated
+  -- instances point back via `recurrence_source_id` and carry no
+  -- cron of their own (so they don't recur recursively). Both null
+  -- on non-recurring tasks. See app/src/local-db/recurrence.ts.
+  recurrence_cron      TEXT,
+  recurrence_tz        TEXT,
+  recurrence_source_id TEXT,
+  -- `recurrence_occurrence`: immutable canonical fire instant of an
+  -- occurrence (scheduler anchor, so editing a start never shifts the
+  -- schedule). `recurrence_lead_minutes` (source): how early the next
+  -- instance is materialised. See app/src/local-db/recurrence.ts.
+  recurrence_occurrence    TEXT,
+  recurrence_lead_minutes  INTEGER,
   created_at      TEXT NOT NULL DEFAULT '',
   updated_at      TEXT NOT NULL DEFAULT ''
 );

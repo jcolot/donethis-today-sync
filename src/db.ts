@@ -89,9 +89,59 @@ export function openUserDb(userId: string): DBType {
   db.pragma("journal_mode = WAL");
   db.loadExtension(crsqlitePath);
   db.exec(SCHEMA_SQL);
+  applyAdditiveColumnMigrations(db);
 
   pool.set(userId, { db, lastUsed: now });
   return db;
+}
+
+/** Additive-column migrations applied on every open. Mirrors the
+ *  client list in `app/src/local-db/schema.ts`. Each entry must be
+ *  idempotent — we PRAGMA-check the column first, then run the
+ *  ALTER inside `crsql_begin_alter` / `crsql_commit_alter` (required
+ *  by cr-sqlite on already-converted CRR tables). */
+const ADDITIVE_COLUMN_MIGRATIONS: Array<{
+  table: string;
+  column: string;
+  sql: string;
+}> = [
+  {
+    table: "tasks",
+    column: "recurrence_cron",
+    sql: "ALTER TABLE tasks ADD COLUMN recurrence_cron TEXT",
+  },
+  {
+    table: "tasks",
+    column: "recurrence_source_id",
+    sql: "ALTER TABLE tasks ADD COLUMN recurrence_source_id TEXT",
+  },
+  {
+    table: "tasks",
+    column: "recurrence_tz",
+    sql: "ALTER TABLE tasks ADD COLUMN recurrence_tz TEXT",
+  },
+  {
+    table: "tasks",
+    column: "recurrence_occurrence",
+    sql: "ALTER TABLE tasks ADD COLUMN recurrence_occurrence TEXT",
+  },
+  {
+    table: "tasks",
+    column: "recurrence_lead_minutes",
+    sql: "ALTER TABLE tasks ADD COLUMN recurrence_lead_minutes INTEGER",
+  },
+];
+
+function applyAdditiveColumnMigrations(db: DBType): void {
+  for (const m of ADDITIVE_COLUMN_MIGRATIONS) {
+    const cols = db.prepare(`PRAGMA table_info(${m.table})`).all() as Array<{
+      name: string;
+    }>;
+    if (cols.some((c) => c.name === m.column)) continue;
+    db.exec(`SELECT crsql_begin_alter('${m.table}')`);
+    db.exec(m.sql);
+    db.exec(`SELECT crsql_commit_alter('${m.table}')`);
+  }
 }
 
 /** Background sweep — closes handles idle longer than IDLE_TTL_MS.
