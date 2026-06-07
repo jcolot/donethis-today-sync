@@ -7,17 +7,15 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-COPY scripts ./scripts
-# crsqlite's own install hook uses removed `assert { type: "json" }` syntax
-# and crashes on Node 22.x. Skip lifecycle scripts, patch the helper, then
-# run it ourselves.
-RUN npm install --ignore-scripts \
-    && node scripts/patch-crsqlite.mjs \
-    && (cd node_modules/@vlcn.io/crsqlite && node nodejs-install-helper.js) \
-    && npm rebuild better-sqlite3
+RUN npm install --ignore-scripts && npm rebuild better-sqlite3
 
 COPY src ./src
+COPY scripts ./scripts
 COPY tsconfig.json ./
+# Vendored cr-sqlite native extension (built from github.com/jcolot/cr-sqlite,
+# the maintained superfly core). Resolved at runtime by src/crsqliteExt.ts
+# per platform/arch — replaces the dead @vlcn.io/crsqlite download helper.
+COPY vendor ./vendor
 
 RUN mkdir -p /app/data
 

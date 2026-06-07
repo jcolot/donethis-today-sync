@@ -1,0 +1,3 @@
+Native cr-sqlite extensions built from github.com/jcolot/cr-sqlite
+(maintained superfly core) — same source as the app WASM, for CRR
+format parity between client and server.
