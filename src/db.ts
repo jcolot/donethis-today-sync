@@ -84,10 +84,7 @@ export function openUserDb(userId: string): DBType {
 
   evictLruIfNeeded();
 
-  // `cr2` scopes the file to the cr-sqlite core generation. The fork
-  // core (jcolot/cr-sqlite) can't read DBs the dead vlcn core wrote, so
-  // we start fresh per-user files alongside the client's `cr2` bump.
-  const path = resolve(DATA_DIR, `${userId}.cr2.db`);
+  const path = resolve(DATA_DIR, `${userId}.cr.db`);
   const db = new Database(path);
   db.pragma("journal_mode = WAL");
   db.loadExtension(crsqliteExtensionPath());

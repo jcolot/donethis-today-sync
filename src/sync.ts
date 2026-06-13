@@ -186,7 +186,7 @@ sync.post("/push", async (ctx) => {
   // over the limit. We deliberately don't try to predict the
   // post-push size — the cap exists to stop growth, and the
   // worst-case overshoot is one push's worth of bytes.
-  const dbPath = resolve(DATA_DIR, `${userId}.cr2.db`);
+  const dbPath = resolve(DATA_DIR, `${userId}.cr.db`);
   let bytes = 0;
   try {
     bytes = statSync(dbPath).size;
@@ -329,7 +329,7 @@ sync.delete("/me", (ctx) => {
   // remove. Lock is idempotent — re-locking a locked user is fine.
   lock(userId);
   closeUserDb(userId);
-  const base = resolve(DATA_DIR, `${userId}.cr2.db`);
+  const base = resolve(DATA_DIR, `${userId}.cr.db`);
   let removed = 0;
   for (const path of [base, `${base}-wal`, `${base}-shm`]) {
     try {
