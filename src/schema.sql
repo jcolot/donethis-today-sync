@@ -112,6 +112,15 @@ CREATE TABLE IF NOT EXISTS activity_log (
   created_at  TEXT NOT NULL DEFAULT ''
 );
 
+-- Per-user app settings — one row keyed by a fixed sentinel id ('me')
+-- per per-user DB. `data` is the JSON-encoded UserSettings blob
+-- (last-writer-wins on the blob). Mirrors app/src/local-db/schema.ts.
+CREATE TABLE IF NOT EXISTS app_settings (
+  id          TEXT PRIMARY KEY NOT NULL,
+  data        TEXT NOT NULL DEFAULT '{}',
+  updated_at  TEXT NOT NULL DEFAULT ''
+);
+
 -- Convert each table to a CRR. Idempotent — `crsql_as_crr` is a no-op
 -- on a table that's already been converted. Must be run AFTER the
 -- table exists and BEFORE any rows are inserted that you want
@@ -122,3 +131,4 @@ SELECT crsql_as_crr('checklists');
 SELECT crsql_as_crr('checklist_items');
 SELECT crsql_as_crr('checklist_checks');
 SELECT crsql_as_crr('activity_log');
+SELECT crsql_as_crr('app_settings');
