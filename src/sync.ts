@@ -127,22 +127,59 @@ sync.get("/pull", (ctx) => {
   const blocked = rejectIfLocked(ctx);
   if (blocked) return blocked;
   const db = openUserDb(userIdOf(ctx));
-  const since = Number(ctx.req.query("since") ?? "0");
-  const excludeSite = ctx.req.query("excludeSite") ?? "";
+  const excludeSite = (ctx.req.query("excludeSite") ?? "").toUpperCase();
+  const sinceRaw = ctx.req.query("since") ?? "";
 
-  // crsql_changes exposes the change log. Filter on db_version for
-  // "what's new since the client last pulled", and on site_id so the
-  // client doesn't receive its own freshly-pushed changes back.
+  // PER-SITE watermark cursor. cr-sqlite's `db_version` is a per-site
+  // logical clock, and merging preserves the SOURCE site's db_version
+  // (it does NOT rewrite it to a server-global value — and the server,
+  // which only ever merges, never advances its own crsql_db_version()).
+  // So two devices' db_versions overlap (both start at 1), and a single
+  // global `since` would skip a lagging device's new low-numbered
+  // changes. We therefore track a high-water db_version PER source site:
+  // `since` is a JSON map { <siteHex>: <maxDbVersion> }. Unknown sites
+  // default to 0 (→ full backfill for a device we've never seen). A
+  // legacy numeric / empty `since` is treated as "0 for every site".
+  const sinceMap: Record<string, number> = {};
+  let legacyFloor = 0;
+  if (sinceRaw) {
+    try {
+      const parsed = JSON.parse(sinceRaw) as unknown;
+      if (parsed && typeof parsed === "object") {
+        for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+          const n = Number(v);
+          if (Number.isFinite(n)) sinceMap[k.toUpperCase()] = n;
+        }
+      } else {
+        legacyFloor = Number(parsed) || 0;
+      }
+    } catch {
+      legacyFloor = Number(sinceRaw) || 0;
+    }
+  }
+
+  // Build a precise per-site floor with a CASE so SQLite filters at the
+  // source instead of us post-filtering the whole change log. Sites not
+  // in the map fall through to `legacyFloor` (0 in the map case → full
+  // backfill for a newly-seen device).
+  const siteHexes = Object.keys(sinceMap);
+  const floorSql = siteHexes.length
+    ? `CASE hex(site_id) ${siteHexes.map(() => "WHEN ? THEN ?").join(" ")} ELSE ? END`
+    : `?`;
+  const floorParams: Array<string | number> = siteHexes.length
+    ? [...siteHexes.flatMap((h) => [h, sinceMap[h]]), legacyFloor]
+    : [legacyFloor];
+
   const rows = db
     .prepare(
       `SELECT "table", hex(pk) AS pk, cid, val,
               col_version, db_version, hex(site_id) AS site_id, cl, seq
          FROM crsql_changes
-        WHERE db_version > ?
+        WHERE db_version > ${floorSql}
           AND (? = '' OR hex(site_id) != ?)
         ORDER BY db_version, seq`,
     )
-    .all(since, excludeSite, excludeSite) as Array<{
+    .all(...floorParams, excludeSite, excludeSite) as Array<{
     table: string;
     pk: string;
     cid: string;
@@ -166,7 +203,19 @@ sync.get("/pull", (ctx) => {
     r.seq,
   ]);
 
-  return ctx.json({ changes, version: currentVersion(db) });
+  // New cursor = prior map advanced by the max db_version we ACTUALLY
+  // returned per site. Deriving it from the returned rows (not a fresh
+  // `max(db_version)` query) makes it race-free: a change pushed
+  // concurrently with this pull can't bump the cursor past what we
+  // sent, so the next pull will still pick it up.
+  const version: Record<string, number> = { ...sinceMap };
+  for (const r of rows) {
+    if (r.db_version > (version[r.site_id] ?? 0)) {
+      version[r.site_id] = r.db_version;
+    }
+  }
+
+  return ctx.json({ changes, version });
 });
 
 sync.post("/push", async (ctx) => {
