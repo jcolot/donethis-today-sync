@@ -130,6 +130,11 @@ const ADDITIVE_COLUMN_MIGRATIONS: Array<{
     column: "recurrence_lead_minutes",
     sql: "ALTER TABLE tasks ADD COLUMN recurrence_lead_minutes INTEGER",
   },
+  {
+    table: "checklist_items",
+    column: "goal",
+    sql: "ALTER TABLE checklist_items ADD COLUMN goal REAL",
+  },
 ];
 
 function applyAdditiveColumnMigrations(db: DBType): void {

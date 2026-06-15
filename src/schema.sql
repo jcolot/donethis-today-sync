@@ -85,6 +85,7 @@ CREATE TABLE IF NOT EXISTS checklist_items (
   max_value    REAL,
   step_value   REAL,
   aggregation  TEXT NOT NULL DEFAULT 'last_wins',
+  goal         REAL,
   created_at   TEXT NOT NULL DEFAULT '',
   updated_at   TEXT NOT NULL DEFAULT ''
 );
