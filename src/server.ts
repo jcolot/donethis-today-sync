@@ -1,10 +1,11 @@
 /**
  * Entry point for the cr-sqlite sync server.
  *
- * Runs on PORT (default 4000). Auth is bearer-token via Strapi JWT;
- * routes mount under /sync. CORS is wide-open because the spike
- * runs against a Vite dev server on a different origin; tighten
- * for prod.
+ * Runs on PORT (default 4000). Auth is bearer-token via a JWT the app
+ * mints at /api/sync-token (better-auth session → JWT, signed with the
+ * shared JWT_SECRET); routes mount under /sync. CORS is wide-open
+ * because the spike runs against a Vite dev server on a different
+ * origin; tighten for prod.
  */
 
 import { serve } from "@hono/node-server";

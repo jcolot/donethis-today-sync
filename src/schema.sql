@@ -1,12 +1,14 @@
--- Local schema mirroring the five Strapi content types backing the
--- todo app: tasks, task_groups, checklists, checklist_items,
--- checklist_checks. Every table is converted to a cr-sqlite "CRR"
+-- Schema for the todo app's CRR tables — MUST mirror the client's
+-- src/local-db/schema.ts column-for-column: tasks, task_groups,
+-- checklists, checklist_items, checklist_checks, activity_log,
+-- app_settings. (Table set originally modelled on the lab's Strapi
+-- content types.) Every table is converted to a cr-sqlite "CRR"
 -- (causally-consistent replicated relation) at the bottom of this
 -- file so writes produce mergeable changesets.
 --
 -- Conventions:
---   • Primary key is `id` TEXT (mirrors Strapi's documentId — UUID-ish
---     opaque string, stable across syncs).
+--   • Primary key is `id` TEXT — an opaque, UUID-ish "documentId"
+--     string, stable across syncs.
 --   • Timestamps are ISO-8601 strings (TEXT). cr-sqlite doesn't care
 --     about types beyond the affinity, and string comparisons are
 --     lexicographic + chronological for ISO-8601.

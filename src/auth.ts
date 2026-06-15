@@ -1,10 +1,9 @@
 /**
- * Bearer-token auth that piggybacks on Strapi's JWTs.
+ * Bearer-token auth over the JWT the app mints at /api/sync-token.
  *
- * The sync server shares the same `JWT_SECRET` env var Strapi uses,
+ * The sync server shares the same `JWT_SECRET` the app signs with,
  * so we can verify tokens locally without a round-trip. Tokens
- * carry the user id in the `id` claim (Strapi's users-permissions
- * convention).
+ * carry the user id in the `id` claim.
  *
  * For the spike we only need the user id; we don't need to check
  * the user is still active or has a specific role.
@@ -19,7 +18,7 @@ if (!JWT_SECRET) {
   // could forge a token and write to any user's DB.
   // eslint-disable-next-line no-console
   console.error(
-    "FATAL: JWT_SECRET env var is required (must match Strapi's).",
+    "FATAL: JWT_SECRET env var is required (must match the app's).",
   );
   process.exit(1);
 }
