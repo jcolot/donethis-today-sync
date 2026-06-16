@@ -22,6 +22,7 @@
 
 import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
+import { bearer } from "better-auth/plugins";
 import Database from "better-sqlite3";
 import nodemailer from "nodemailer";
 
@@ -85,6 +86,14 @@ export const auth = betterAuth({
         },
       }
     : {}),
+
+  // The bearer plugin lets clients that can't use cookies (the
+  // Capacitor native WebView, where cross-origin cookie storage is
+  // unreliable) authenticate with `Authorization: Bearer <session
+  // token>`. On sign-in better-auth returns the token in a
+  // `set-auth-token` response header; the native client stores it and
+  // sends it back. Web clients keep using cookies and ignore this.
+  plugins: [bearer()],
 
   // Same rationale as the app: let a verified social login attach to an
   // existing email/password account on the matching address.
