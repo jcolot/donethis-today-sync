@@ -82,6 +82,14 @@ app.get("/health", (ctx) =>
 
 if (betterAuth) {
   const { auth } = betterAuth;
+  const appOrigin = process.env.BETTER_AUTH_TRUSTED_ORIGINS?.split(",")[0] ?? "https://app.donethis.today";
+
+  // Redirect better-auth error callbacks to the app instead of 404ing here.
+  app.get("/api/auth/error", (ctx) => {
+    const error = ctx.req.query("error") ?? "unknown";
+    return ctx.redirect(`${appOrigin}/auth/login?error=${encodeURIComponent(error)}`);
+  });
+
   // better-auth handles its own sub-routing under /api/auth/*.
   app.on(["GET", "POST"], "/api/auth/*", (ctx) => auth.handler(ctx.req.raw));
 
@@ -97,13 +105,10 @@ if (betterAuth) {
     return ctx.json({ token });
   });
 
-  // Native social-login bridge. The app opens the OAuth flow in the
-  // system browser with callbackURL = this route. better-auth completes
-  // the callback (setting the session cookie *in that browser*) and
-  // redirects here; we read the session, mint a short-lived one-time
-  // token, and deep-link it back into the app — which exchanges it for
-  // the real session token (the app's WebView never had the cookie).
-  // NATIVE_AUTH_REDIRECT is the app's custom URL scheme.
+  // Native social-login bridge (Capacitor). The app opens OAuth in the
+  // system browser with callbackURL = this route; better-auth completes
+  // the callback, the cookie lands here (same origin), we mint a OTT
+  // and deep-link it back to the native app via the custom URL scheme.
   const nativeRedirect =
     process.env.NATIVE_AUTH_REDIRECT ?? "today.donethis.app://auth-callback";
   app.get("/native-bridge", async (ctx) => {
@@ -114,6 +119,23 @@ if (betterAuth) {
     }
     const { token } = await auth.api.generateOneTimeToken({ headers });
     return ctx.redirect(`${nativeRedirect}?ott=${encodeURIComponent(token)}`);
+  });
+
+  // Web social-login bridge. Same idea as native-bridge but for the web
+  // browser: the OAuth session cookie lands here (same origin as the
+  // callback), we mint a OTT and hand it to the app via a normal HTTPS
+  // redirect. The app exchanges the OTT for the session token and stores
+  // it in localStorage (bypassing the cross-origin cookie problem).
+  app.get("/web-bridge", async (ctx) => {
+    const headers = ctx.req.raw.headers;
+    const session = await auth.api.getSession({ headers });
+    if (!session?.user) {
+      return ctx.redirect(`${appOrigin}/auth/login?error=unauthenticated`);
+    }
+    const { token } = await auth.api.generateOneTimeToken({ headers });
+    return ctx.redirect(
+      `${appOrigin}/auth/ott-callback?ott=${encodeURIComponent(token)}`,
+    );
   });
 }
 

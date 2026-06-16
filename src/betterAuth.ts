@@ -30,6 +30,66 @@ import { envBool, envList } from "./env.ts";
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:4000";
 
+const BRAND = "DoneThis Today";
+const TAGLINE = "A kind, schedule-aware todo for time-blind humans.";
+const SITE_URL = "https://donethis.today";
+const LOGO_URL = "https://app.donethis.today/logo192.png";
+const ACCENT = "#F0524B";
+
+function renderEmail(opts: {
+  heading: string;
+  paragraphs: string[];
+  ctaLabel: string;
+  ctaUrl: string;
+  footnote: string;
+}): { html: string; text: string } {
+  const { heading, paragraphs, ctaLabel, ctaUrl, footnote } = opts;
+  const bodyParas = paragraphs
+    .map(
+      (p) =>
+        `<p style="font-size:15px;line-height:1.55;color:#444;margin:0 0 14px;">${p}</p>`,
+    )
+    .join("");
+  const html = `<!doctype html>
+<html><body style="margin:0;background:#FFF6EE;">
+  <div style="background:#FFF6EE;padding:32px 16px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:12px;border:1px solid #f0e6dc;">
+      <tr><td style="padding:28px 32px 8px;text-align:center;">
+        <img src="${LOGO_URL}" width="56" height="56" alt="${BRAND}" style="display:inline-block;border:0;" />
+        <div style="font-size:18px;font-weight:600;color:#2b2b2b;margin-top:10px;">${BRAND}</div>
+      </td></tr>
+      <tr><td style="padding:8px 32px 0;">
+        <h1 style="font-size:20px;color:#2b2b2b;margin:0 0 14px;">${heading}</h1>
+        ${bodyParas}
+        <p style="text-align:center;margin:24px 0;">
+          <a href="${ctaUrl}" style="background:${ACCENT};color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 26px;border-radius:8px;display:inline-block;">${ctaLabel}</a>
+        </p>
+        <p style="font-size:13px;color:#888;margin:0 0 6px;">Or paste this link into your browser:</p>
+        <p style="font-size:13px;word-break:break-all;margin:0 0 18px;"><a href="${ctaUrl}" style="color:${ACCENT};">${ctaUrl}</a></p>
+        <p style="font-size:13px;color:#999;margin:0;">${footnote}</p>
+      </td></tr>
+      <tr><td style="padding:18px 32px 26px;">
+        <hr style="border:0;border-top:1px solid #f3ece4;margin:0 0 14px;" />
+        <p style="font-size:12px;color:#aaa;margin:0;">${BRAND} — ${TAGLINE}<br/><a href="${SITE_URL}" style="color:#aaa;">donethis.today</a></p>
+      </td></tr>
+    </table>
+  </div>
+</body></html>`;
+  const text = `${BRAND}
+
+${heading}
+
+${paragraphs.join("\n\n")}
+
+${ctaLabel}: ${ctaUrl}
+
+${footnote}
+
+—
+${BRAND} · ${SITE_URL}`;
+  return { html, text };
+}
+
 // Trusted browser origins (the front-end(s) allowed to sign in here).
 // Defaults to the base URL; add the static app origin(s) when they
 // differ from the sync server's own origin.
@@ -56,13 +116,18 @@ const mailer = smtpHost
     })
   : null;
 
-async function sendEmail(to: string, subject: string, html: string) {
+async function sendEmail(
+  to: string,
+  subject: string,
+  body: { html: string; text: string },
+) {
   if (!mailer) return;
   await mailer.sendMail({
-    from: process.env.SMTP_FROM ?? "DoneThis <no-reply@donethis.today>",
+    from: process.env.SMTP_FROM ?? `${BRAND} <no-reply@donethis.today>`,
     to,
     subject,
-    html,
+    html: body.html,
+    text: body.text,
   });
 }
 
@@ -115,11 +180,21 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification,
     sendResetPassword: async ({ url, user }) => {
+      const greeting = user.name ? `Hi ${user.name},` : "Hi,";
       await sendEmail(
         user.email,
-        "Reset your password",
-        `<p>Click the link below to set a new password. It expires in 1 hour.</p>
-         <p><a href="${url}">${url}</a></p>`,
+        "Reset your DoneThis Today password",
+        renderEmail({
+          heading: "Reset your password",
+          paragraphs: [
+            greeting,
+            "Click the button below to choose a new password. This link expires in 1 hour.",
+          ],
+          ctaLabel: "Set a new password",
+          ctaUrl: url,
+          footnote:
+            "If you didn't request a password reset, you can safely ignore this email — your password won't change.",
+        }),
       );
     },
   },
@@ -129,12 +204,21 @@ export const auth = betterAuth({
         emailVerification: {
           sendOnSignUp: true,
           sendVerificationEmail: async ({ url, user }) => {
+            const greeting = user.name ? `Hi ${user.name},` : "Hi,";
             await sendEmail(
               user.email,
-              "Confirm your email",
-              `<p>Hi ${user.name ?? user.email},</p>
-               <p>Click the link below to verify your address.</p>
-               <p><a href="${url}">${url}</a></p>`,
+              "Confirm your DoneThis Today email",
+              renderEmail({
+                heading: "Confirm your email",
+                paragraphs: [
+                  greeting,
+                  "Thanks for signing up. Confirm your email address to finish setting up your account.",
+                ],
+                ctaLabel: "Confirm email",
+                ctaUrl: url,
+                footnote:
+                  "If you didn't create a DoneThis Today account, you can safely ignore this email.",
+              }),
             );
           },
         },
