@@ -96,6 +96,25 @@ if (betterAuth) {
     });
     return ctx.json({ token });
   });
+
+  // Native social-login bridge. The app opens the OAuth flow in the
+  // system browser with callbackURL = this route. better-auth completes
+  // the callback (setting the session cookie *in that browser*) and
+  // redirects here; we read the session, mint a short-lived one-time
+  // token, and deep-link it back into the app — which exchanges it for
+  // the real session token (the app's WebView never had the cookie).
+  // NATIVE_AUTH_REDIRECT is the app's custom URL scheme.
+  const nativeRedirect =
+    process.env.NATIVE_AUTH_REDIRECT ?? "today.donethis.app://auth-callback";
+  app.get("/native-bridge", async (ctx) => {
+    const headers = ctx.req.raw.headers;
+    const session = await auth.api.getSession({ headers });
+    if (!session?.user) {
+      return ctx.redirect(`${nativeRedirect}?error=unauthenticated`);
+    }
+    const { token } = await auth.api.generateOneTimeToken({ headers });
+    return ctx.redirect(`${nativeRedirect}?ott=${encodeURIComponent(token)}`);
+  });
 }
 
 app.use("/sync/*", authMiddleware);

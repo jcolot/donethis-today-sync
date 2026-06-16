@@ -22,7 +22,7 @@
 
 import { betterAuth } from "better-auth";
 import { getMigrations } from "better-auth/db/migration";
-import { bearer } from "better-auth/plugins";
+import { bearer, oneTimeToken } from "better-auth/plugins";
 import Database from "better-sqlite3";
 import nodemailer from "nodemailer";
 
@@ -93,7 +93,14 @@ export const auth = betterAuth({
   // token>`. On sign-in better-auth returns the token in a
   // `set-auth-token` response header; the native client stores it and
   // sends it back. Web clients keep using cookies and ignore this.
-  plugins: [bearer()],
+  //
+  // oneTimeToken backs native social login: after the OAuth dance
+  // completes in the system browser (cookie set there), the
+  // /native-bridge route mints a short-lived one-time token and
+  // deep-links it back into the app, which exchanges it for the real
+  // session via /one-time-token/verify. Keeps the long-lived token out
+  // of URLs/logs. See server.ts and the app's src/lib/nativeAuth.ts.
+  plugins: [bearer(), oneTimeToken()],
 
   // Same rationale as the app: let a verified social login attach to an
   // existing email/password account on the matching address.
