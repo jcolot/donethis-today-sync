@@ -127,12 +127,30 @@ if (betterAuth) {
   // redirect. The app exchanges the OTT for the session token and stores
   // it in localStorage (bypassing the cross-origin cookie problem).
   app.get("/web-bridge", async (ctx) => {
-    const headers = ctx.req.raw.headers;
-    const session = await auth.api.getSession({ headers });
+    const rawHeaders = ctx.req.raw.headers;
+
+    // Multiple cookies with the same name can coexist when they were set
+    // with different domain/path attributes across deployments. better-auth's
+    // getSession reads only the first, which may be a stale deleted session.
+    // Try each session_token cookie in order until one validates.
+    const SESSION_COOKIE = "__Secure-better-auth.session_token";
+    const allCookies = (rawHeaders.get("cookie") ?? "").split(";").map(c => c.trim());
+    const sessionCookies = allCookies.filter(c => c.startsWith(`${SESSION_COOKIE}=`));
+    const otherCookies = allCookies.filter(c => !c.startsWith(`${SESSION_COOKIE}=`));
+
+    let session: Awaited<ReturnType<typeof auth.api.getSession>> | null = null;
+    let validHeaders: Headers = new Headers(rawHeaders);
+    for (const sc of sessionCookies) {
+      const h = new Headers(rawHeaders);
+      h.set("cookie", [...otherCookies, sc].join("; "));
+      session = await auth.api.getSession({ headers: h });
+      if (session?.user) { validHeaders = h; break; }
+    }
+
     if (!session?.user) {
       return ctx.redirect(`${appOrigin}/auth/login?error=unauthenticated`);
     }
-    const { token } = await auth.api.generateOneTimeToken({ headers });
+    const { token } = await auth.api.generateOneTimeToken({ headers: validHeaders });
     return ctx.redirect(
       `${appOrigin}/auth/ott-callback?ott=${encodeURIComponent(token)}`,
     );
