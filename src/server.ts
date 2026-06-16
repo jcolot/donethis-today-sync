@@ -1,37 +1,102 @@
 /**
  * Entry point for the cr-sqlite sync server.
  *
- * Runs on PORT (default 4000). Auth is bearer-token via a JWT the app
- * mints at /api/sync-token (better-auth session → JWT, signed with the
- * shared JWT_SECRET); routes mount under /sync. CORS is wide-open
- * because the spike runs against a Vite dev server on a different
- * origin; tighten for prod.
+ * Runs on PORT (default 4000). Two modes, chosen by whether
+ * BETTER_AUTH_SECRET is set:
+ *
+ *   • verify-only (default, no BETTER_AUTH_SECRET) — the original
+ *     behaviour: /sync/* authed by a bearer JWT minted elsewhere (the
+ *     DoneThis app's /api/sync-token), verified here against the
+ *     shared JWT_SECRET. Nothing auth-related is mounted.
+ *
+ *   • self-contained (BETTER_AUTH_SECRET set) — this server ALSO does
+ *     auth: /api/auth/* (better-auth: sign up/in/out, sessions, OAuth)
+ *     and /api/sync-token (session cookie → the same bearer JWT). A
+ *     self-hoster can point the app's "Sync server" override here and
+ *     get both auth and sync from one box, no app-server dependency.
+ *
+ * The token indirection (rather than reading the session cookie on
+ * every /sync call) is deliberate: it keeps the bearer model the
+ * WebSocket `?token=` channel and native (cookie-averse) clients rely
+ * on. The two modes share the exact same /sync verification path
+ * (auth.ts) — only the token's *issuer* differs.
+ *
+ * CORS is credential-aware so a front-end on another origin can carry
+ * the session cookie to /api/auth and /api/sync-token. Set
+ * CORS_ALLOWED_ORIGINS in production; unset reflects any origin (dev).
  */
 
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
+import jwt from "jsonwebtoken";
 
 import { authMiddleware } from "./auth.ts";
 import { poolStats, startPoolSweep } from "./db.ts";
+import { envInt, envList } from "./env.ts";
 import { sync } from "./sync.ts";
 import { attachWebSocket, wsStats } from "./ws.ts";
-import { envInt } from "./env.ts";
+
+const JWT_SECRET = process.env.JWT_SECRET as string; // guaranteed by auth.ts boot check
+
+// Self-contained auth is opt-in: only when an operator configures a
+// better-auth secret. Lazy-import so the better-auth instance + its
+// SQLite DB are never created in verify-only mode.
+const authEnabled = !!process.env.BETTER_AUTH_SECRET;
+const betterAuth = authEnabled ? await import("./betterAuth.ts") : null;
+if (betterAuth) {
+  // Ensure the better-auth tables exist before we accept any sign-in.
+  await betterAuth.runAuthMigrations();
+}
 
 startPoolSweep();
 
 const app = new Hono();
 
-app.use("*", async (ctx, next) => {
-  ctx.header("access-control-allow-origin", "*");
-  ctx.header("access-control-allow-headers", "authorization, content-type");
-  ctx.header("access-control-allow-methods", "GET, POST, OPTIONS");
-  if (ctx.req.method === "OPTIONS") return ctx.body(null, 204);
-  return next();
-});
+// Credentialed CORS. An empty allowlist reflects any origin (dev
+// convenience); in production set CORS_ALLOWED_ORIGINS to the
+// front-end origin(s). better-auth's trusted origins are folded in so
+// the two never drift.
+const corsAllowlist = [
+  ...new Set([
+    ...envList("CORS_ALLOWED_ORIGINS"),
+    ...(betterAuth?.trustedOrigins ?? []),
+  ]),
+];
+app.use(
+  "*",
+  cors({
+    origin: (origin) => {
+      if (corsAllowlist.length === 0) return origin; // dev: reflect anything
+      return corsAllowlist.includes(origin) ? origin : null;
+    },
+    credentials: true,
+    allowHeaders: ["authorization", "content-type"],
+    allowMethods: ["GET", "POST", "DELETE", "OPTIONS"],
+  }),
+);
 
 app.get("/health", (ctx) =>
-  ctx.json({ ok: true, pool: poolStats(), ws: wsStats() }),
+  ctx.json({ ok: true, auth: authEnabled, pool: poolStats(), ws: wsStats() }),
 );
+
+if (betterAuth) {
+  const { auth } = betterAuth;
+  // better-auth handles its own sub-routing under /api/auth/*.
+  app.on(["GET", "POST"], "/api/auth/*", (ctx) => auth.handler(ctx.req.raw));
+
+  // Session cookie → short-lived sync JWT. Mirrors the app's
+  // /api/sync-token, but reads *this* server's session and signs with
+  // *this* server's JWT_SECRET — the same one auth.ts verifies.
+  app.get("/api/sync-token", async (ctx) => {
+    const session = await auth.api.getSession({ headers: ctx.req.raw.headers });
+    if (!session?.user) return ctx.json({ error: "Unauthorized" }, 401);
+    const token = jwt.sign({ id: session.user.id }, JWT_SECRET, {
+      expiresIn: "1h",
+    });
+    return ctx.json({ token });
+  });
+}
 
 app.use("/sync/*", authMiddleware);
 app.route("/sync", sync);
@@ -43,4 +108,6 @@ const port = envInt("PORT", 4000);
 const server = serve({ fetch: app.fetch, port });
 attachWebSocket(server as unknown as import("node:http").Server);
 // eslint-disable-next-line no-console
-console.log(`[sync-server] listening on http://localhost:${port}`);
+console.log(
+  `[sync-server] listening on http://localhost:${port} (auth: ${authEnabled ? "self-contained" : "verify-only"})`,
+);

@@ -17,3 +17,22 @@ export function envInt(name: string, fallback: number): number {
   const n = Number(raw);
   return Number.isFinite(n) ? n : fallback;
 }
+
+/** Boolean env var. Truthy = "true"/"1"/"yes" (case-insensitive);
+ *  everything else (including unset / empty) falls back. */
+export function envBool(name: string, fallback: boolean): boolean {
+  const raw = process.env[name];
+  if (raw == null || raw.trim() === "") return fallback;
+  return ["true", "1", "yes"].includes(raw.trim().toLowerCase());
+}
+
+/** Comma-separated env var → trimmed, non-empty entries (empty when
+ *  unset). Used for CORS / trusted-origin allowlists. */
+export function envList(name: string): string[] {
+  const raw = process.env[name];
+  if (raw == null || raw.trim() === "") return [];
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
