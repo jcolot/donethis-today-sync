@@ -145,6 +145,11 @@ const ADDITIVE_COLUMN_MIGRATIONS: Array<{
     column: "uid",
     sql: "ALTER TABLE vtodos ADD COLUMN uid TEXT",
   },
+  {
+    table: "vtodos",
+    column: "status",
+    sql: "ALTER TABLE vtodos ADD COLUMN status TEXT NOT NULL DEFAULT 'NEEDS-ACTION'",
+  },
 ];
 
 function applyAdditiveColumnMigrations(db: DBType): void {

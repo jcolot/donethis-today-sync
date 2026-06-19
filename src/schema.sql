@@ -30,7 +30,9 @@ CREATE TABLE IF NOT EXISTS vtodos (
   percent_complete REAL,
   duration        TEXT,
   auto_transition INTEGER NOT NULL DEFAULT 0,
-  state           TEXT NOT NULL DEFAULT 'todo',
+  -- iCal STATUS extended with the app-only BACKLOG + BLOCKED (one column;
+  -- standard iCal STATUS is derived at export). Mirrors schema.ts.
+  status          TEXT NOT NULL DEFAULT 'NEEDS-ACTION',
   priority        TEXT,
   difficulty      TEXT,
   log             TEXT,
