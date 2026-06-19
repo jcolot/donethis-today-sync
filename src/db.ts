@@ -106,29 +106,34 @@ const ADDITIVE_COLUMN_MIGRATIONS: Array<{
   sql: string;
 }> = [
   {
-    table: "tasks",
+    table: "vtodos",
     column: "recurrence_cron",
-    sql: "ALTER TABLE tasks ADD COLUMN recurrence_cron TEXT",
+    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_cron TEXT",
   },
   {
-    table: "tasks",
+    table: "vtodos",
     column: "recurrence_source_id",
-    sql: "ALTER TABLE tasks ADD COLUMN recurrence_source_id TEXT",
+    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_source_id TEXT",
   },
   {
-    table: "tasks",
+    table: "vtodos",
     column: "recurrence_tz",
-    sql: "ALTER TABLE tasks ADD COLUMN recurrence_tz TEXT",
+    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_tz TEXT",
   },
   {
-    table: "tasks",
+    table: "vtodos",
     column: "recurrence_occurrence",
-    sql: "ALTER TABLE tasks ADD COLUMN recurrence_occurrence TEXT",
+    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_occurrence TEXT",
   },
   {
-    table: "tasks",
+    table: "vtodos",
     column: "recurrence_lead_minutes",
-    sql: "ALTER TABLE tasks ADD COLUMN recurrence_lead_minutes INTEGER",
+    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_lead_minutes INTEGER",
+  },
+  {
+    table: "vtodos",
+    column: "recurrence_ahead",
+    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_ahead INTEGER",
   },
   {
     table: "checklist_items",

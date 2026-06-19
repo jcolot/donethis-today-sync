@@ -272,7 +272,7 @@ sync.post("/push", async (ctx) => {
     Date.now() - RATE_WINDOW_MS,
   ).toISOString();
   const countRecent = db.prepare(
-    `SELECT count(*) AS n FROM tasks WHERE created_at > ?`,
+    `SELECT count(*) AS n FROM vtodos WHERE created > ?`,
   );
 
   // Track the highest db_version we've seen per foreign site. This

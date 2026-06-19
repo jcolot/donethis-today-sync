@@ -1,5 +1,5 @@
 -- Schema for the todo app's CRR tables — MUST mirror the client's
--- src/local-db/schema.ts column-for-column: tasks, task_groups,
+-- src/local-db/schema.ts column-for-column: vtodos, task_groups,
 -- checklists, checklist_items, checklist_checks, activity_log,
 -- app_settings. (Table set originally modelled on the lab's Strapi
 -- content types.) Every table is converted to a cr-sqlite "CRR"
@@ -18,23 +18,23 @@
 --   • Booleans are INTEGER 0/1 (sqlite convention).
 --   • JSON-ish columns (log, location) are TEXT containing JSON.
 
-CREATE TABLE IF NOT EXISTS tasks (
+CREATE TABLE IF NOT EXISTS vtodos (
   id              TEXT PRIMARY KEY NOT NULL,
-  name            TEXT NOT NULL DEFAULT '',
+  summary         TEXT NOT NULL DEFAULT '',
   description     TEXT,
-  start           TEXT,
-  end             TEXT,
-  start_tz        TEXT,
-  end_tz          TEXT,
-  progress        REAL,
-  duration_minutes INTEGER,
+  dtstart         TEXT,
+  due             TEXT,
+  dtstart_tz      TEXT,
+  due_tz          TEXT,
+  percent_complete REAL,
+  duration        TEXT,
   auto_transition INTEGER NOT NULL DEFAULT 0,
   state           TEXT NOT NULL DEFAULT 'todo',
   priority        TEXT,
   difficulty      TEXT,
   log             TEXT,
   location        TEXT,
-  task_color      TEXT,
+  color           TEXT,
   parent_id       TEXT,
   group_id        TEXT,
   checklist_id    TEXT,
@@ -47,12 +47,15 @@ CREATE TABLE IF NOT EXISTS tasks (
   recurrence_source_id TEXT,
   -- `recurrence_occurrence`: immutable canonical fire instant of an
   -- occurrence (scheduler anchor, so editing a start never shifts the
-  -- schedule). `recurrence_lead_minutes` (source): how early the next
-  -- instance is materialised. See app/src/local-db/recurrence.ts.
+  -- schedule). `recurrence_ahead` (source): how many future occurrences
+  -- to keep materialised beyond the current one (0 = current only).
+  -- `recurrence_lead_minutes` is a dormant legacy column it superseded.
+  -- See app/src/local-db/recurrence.ts.
   recurrence_occurrence    TEXT,
   recurrence_lead_minutes  INTEGER,
-  created_at      TEXT NOT NULL DEFAULT '',
-  updated_at      TEXT NOT NULL DEFAULT ''
+  recurrence_ahead         INTEGER,
+  created         TEXT NOT NULL DEFAULT '',
+  last_modified   TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS task_groups (
@@ -104,7 +107,7 @@ CREATE TABLE IF NOT EXISTS checklist_checks (
 
 -- Append-only activity feed: one row per task event (creation, state
 -- change, …). Distinct rows merge cleanly under cr-sqlite, unlike the
--- per-task `tasks.log` JSON column (last-writer-wins).
+-- per-task `vtodos.log` JSON column (last-writer-wins).
 CREATE TABLE IF NOT EXISTS activity_log (
   id          TEXT PRIMARY KEY NOT NULL,
   task_id     TEXT NOT NULL DEFAULT '',
@@ -128,7 +131,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
 -- on a table that's already been converted. Must be run AFTER the
 -- table exists and BEFORE any rows are inserted that you want
 -- replicated.
-SELECT crsql_as_crr('tasks');
+SELECT crsql_as_crr('vtodos');
 SELECT crsql_as_crr('task_groups');
 SELECT crsql_as_crr('checklists');
 SELECT crsql_as_crr('checklist_items');
