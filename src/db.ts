@@ -140,6 +140,11 @@ const ADDITIVE_COLUMN_MIGRATIONS: Array<{
     column: "goal",
     sql: "ALTER TABLE checklist_items ADD COLUMN goal REAL",
   },
+  {
+    table: "vtodos",
+    column: "uid",
+    sql: "ALTER TABLE vtodos ADD COLUMN uid TEXT",
+  },
 ];
 
 function applyAdditiveColumnMigrations(db: DBType): void {
