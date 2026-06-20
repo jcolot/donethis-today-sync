@@ -150,6 +150,11 @@ const ADDITIVE_COLUMN_MIGRATIONS: Array<{
     column: "status",
     sql: "ALTER TABLE vtodos ADD COLUMN status TEXT NOT NULL DEFAULT 'NEEDS-ACTION'",
   },
+  {
+    table: "checklist_checks",
+    column: "na",
+    sql: "ALTER TABLE checklist_checks ADD COLUMN na INTEGER NOT NULL DEFAULT 0",
+  },
 ];
 
 function applyAdditiveColumnMigrations(db: DBType): void {

@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS categories (
 
 CREATE TABLE IF NOT EXISTS vtodo_categories (
   id          TEXT PRIMARY KEY NOT NULL,
-  todo_id     TEXT NOT NULL DEFAULT '',
+  vtodo_id     TEXT NOT NULL DEFAULT '',
   category_id TEXT NOT NULL DEFAULT '',
   created_at  TEXT NOT NULL DEFAULT ''
 );
@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS geo_locations (
 
 CREATE TABLE IF NOT EXISTS vtodo_geo_locations (
   id          TEXT PRIMARY KEY NOT NULL,
-  todo_id     TEXT NOT NULL DEFAULT '',
+  vtodo_id     TEXT NOT NULL DEFAULT '',
   geo_location_id TEXT NOT NULL DEFAULT '',
   created_at  TEXT NOT NULL DEFAULT ''
 );
@@ -131,11 +131,14 @@ CREATE TABLE IF NOT EXISTS checklist_items (
 
 CREATE TABLE IF NOT EXISTS checklist_checks (
   id                TEXT PRIMARY KEY NOT NULL,
-  task_id           TEXT NOT NULL DEFAULT '',
+  vtodo_id           TEXT NOT NULL DEFAULT '',
   checklist_item_id TEXT NOT NULL DEFAULT '',
   checked_at        TEXT NOT NULL DEFAULT '',
   points            REAL NOT NULL DEFAULT 0,
   value_num         REAL,
+  -- "Not applicable" marker (1) vs a real check (0). Mirrors the app's
+  -- src/local-db/schema.ts. Excludes the item from the run's % client-side.
+  na                INTEGER NOT NULL DEFAULT 0,
   created_at        TEXT NOT NULL DEFAULT ''
 );
 
@@ -144,7 +147,7 @@ CREATE TABLE IF NOT EXISTS checklist_checks (
 -- per-task `vtodos.log` JSON column (last-writer-wins).
 CREATE TABLE IF NOT EXISTS activity_log (
   id          TEXT PRIMARY KEY NOT NULL,
-  task_id     TEXT NOT NULL DEFAULT '',
+  vtodo_id     TEXT NOT NULL DEFAULT '',
   type        TEXT NOT NULL DEFAULT '',
   state       TEXT,
   warning     TEXT,
