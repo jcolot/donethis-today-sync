@@ -105,56 +105,10 @@ const ADDITIVE_COLUMN_MIGRATIONS: Array<{
   column: string;
   sql: string;
 }> = [
-  {
-    table: "vtodos",
-    column: "recurrence_cron",
-    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_cron TEXT",
-  },
-  {
-    table: "vtodos",
-    column: "recurrence_source_id",
-    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_source_id TEXT",
-  },
-  {
-    table: "vtodos",
-    column: "recurrence_tz",
-    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_tz TEXT",
-  },
-  {
-    table: "vtodos",
-    column: "recurrence_occurrence",
-    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_occurrence TEXT",
-  },
-  {
-    table: "vtodos",
-    column: "recurrence_lead_minutes",
-    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_lead_minutes INTEGER",
-  },
-  {
-    table: "vtodos",
-    column: "recurrence_ahead",
-    sql: "ALTER TABLE vtodos ADD COLUMN recurrence_ahead INTEGER",
-  },
-  {
-    table: "checklist_items",
-    column: "goal",
-    sql: "ALTER TABLE checklist_items ADD COLUMN goal REAL",
-  },
-  {
-    table: "vtodos",
-    column: "uid",
-    sql: "ALTER TABLE vtodos ADD COLUMN uid TEXT",
-  },
-  {
-    table: "vtodos",
-    column: "status",
-    sql: "ALTER TABLE vtodos ADD COLUMN status TEXT NOT NULL DEFAULT 'NEEDS-ACTION'",
-  },
-  {
-    table: "checklist_checks",
-    column: "na",
-    sql: "ALTER TABLE checklist_checks ADD COLUMN na INTEGER NOT NULL DEFAULT 0",
-  },
+
+  // Recurrence columns + the vtodo_recurrences table live only in
+  // schema.sql's CREATE TABLE — the feature is unreleased, so fresh per-user
+  // DBs need no ALTER patch-up.
 ];
 
 function applyAdditiveColumnMigrations(db: DBType): void {
