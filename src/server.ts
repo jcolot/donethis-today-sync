@@ -105,20 +105,59 @@ if (betterAuth) {
     return ctx.json({ token });
   });
 
-  // Native social-login bridge (Capacitor). The app opens OAuth in the
-  // system browser with callbackURL = this route; better-auth completes
-  // the callback, the cookie lands here (same origin), we mint a OTT
-  // and deep-link it back to the native app via the custom URL scheme.
-  const nativeRedirect =
-    process.env.NATIVE_AUTH_REDIRECT ?? "today.donethis.app://auth-callback";
+  // Native social-login: INITIATE the OAuth dance in the system browser.
+  //
+  // The whole flow MUST run in the one browser context: better-auth sets a
+  // `state`/PKCE cookie when the OAuth URL is generated and re-checks it at
+  // the provider callback. If the app's WebView generated the URL (its own
+  // cookie jar) and the system browser completed the callback (a *different*
+  // jar), the cookie is missing and better-auth fails with `state_mismatch`.
+  // So the app just opens THIS GET endpoint in the browser; we generate the
+  // URL here, forward better-auth's Set-Cookie into the browser, and 302 to
+  // the provider. callbackURL points at /native-bridge (same browser, same
+  // jar), so the state cookie is present at callback time.
+  app.get("/native-login", async (ctx) => {
+    const provider = ctx.req.query("provider");
+    if (provider !== "google" && provider !== "github") {
+      return ctx.redirect(`${appOrigin}/auth/login?error=invalid_provider`);
+    }
+    const selfOrigin = new URL(ctx.req.url).origin;
+    const res = await auth.api.signInSocial({
+      body: { provider, callbackURL: `${selfOrigin}/native-bridge` },
+      headers: ctx.req.raw.headers,
+      asResponse: true,
+    });
+    const data = (await res
+      .clone()
+      .json()
+      .catch(() => null)) as { url?: string } | null;
+    if (!data?.url) {
+      return ctx.redirect(`${appOrigin}/auth/login?error=oauth_init_failed`);
+    }
+    // Carry the state/PKCE Set-Cookie into the browser, then redirect to the
+    // provider so the callback (in this same browser) can validate state.
+    const headers = new Headers({ Location: data.url });
+    for (const cookie of res.headers.getSetCookie?.() ?? []) {
+      headers.append("set-cookie", cookie);
+    }
+    return new Response(null, { status: 302, headers });
+  });
+
+  // Native social-login bridge. better-auth redirects here after the
+  // callback (cookie in this same browser); we mint a one-time token and
+  // send it to the app's https return URL. That URL is an Android App Link
+  // (so a verified install is opened directly) AND a real web page (so an
+  // unverified install can tap "Return to DoneThis"). Either way the app
+  // exchanges the OTT for the session — see the app's useNativeAuthDeepLink.
   app.get("/native-bridge", async (ctx) => {
     const headers = ctx.req.raw.headers;
+    const returnUrl = `${appOrigin}/auth/native-return`;
     const session = await auth.api.getSession({ headers });
     if (!session?.user) {
-      return ctx.redirect(`${nativeRedirect}?error=unauthenticated`);
+      return ctx.redirect(`${returnUrl}?error=unauthenticated`);
     }
     const { token } = await auth.api.generateOneTimeToken({ headers });
-    return ctx.redirect(`${nativeRedirect}?ott=${encodeURIComponent(token)}`);
+    return ctx.redirect(`${returnUrl}?ott=${encodeURIComponent(token)}`);
   });
 
   // Web social-login bridge. Same idea as native-bridge but for the web
