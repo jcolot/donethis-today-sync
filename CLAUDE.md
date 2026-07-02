@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-This repo is **vendored as a git submodule** inside the DoneThis app (`donethis.today`) at `sync-server/`. It is the CRDT sync relay for that app's local-first cr-sqlite database.
+This repo is **vendored as a git submodule** inside the DoneThis Today app (`donethis.today`) at `sync-server/`. It is the CRDT sync relay for that app's local-first cr-sqlite database.
 
 ## Commands
 
@@ -19,7 +19,7 @@ There are no tests. Runs on Node 22, ESM, via `tsx` (no build step — TypeScrip
 
 A small **Hono** (`@hono/node-server`) HTTP + WebSocket service. Each authenticated user gets their own SQLite file (`data/<userId>.cr.db`) with the cr-sqlite extension loaded; clients push/pull CRR change rows and the server merges them last-write-wins. It moves CRDT changes — it does not understand tasks/checklists as domain objects.
 
-It is **self-contained**: it does both auth and sync. It runs its own **better-auth** instance (`/api/auth/*`, accounts in its own SQLite DB) and mints the bearer JWT the `/sync` routes verify (`/api/sync-token`). The DoneThis app can therefore point at it for *both* (the client's Settings → Data → "Sync server" override switches auth + sync to this host together) with no shared secret or app-server dependency. The app's own `/api/sync-token` still exists for the default hosted deployment; this server's copy is the self-hosted path.
+It is **self-contained**: it does both auth and sync. It runs its own **better-auth** instance (`/api/auth/*`, accounts in its own SQLite DB) and mints the bearer JWT the `/sync` routes verify (`/api/sync-token`). The DoneThis Today app can therefore point at it for *both* (the client's Settings → Data → "Sync server" override switches auth + sync to this host together) with no shared secret or app-server dependency. The app's own `/api/sync-token` still exists for the default hosted deployment; this server's copy is the self-hosted path.
 
 ## Architecture
 

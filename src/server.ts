@@ -6,7 +6,7 @@
  *
  *   • verify-only (default, no BETTER_AUTH_SECRET) — the original
  *     behaviour: /sync/* authed by a bearer JWT minted elsewhere (the
- *     DoneThis app's /api/sync-token), verified here against the
+ *     DoneThis Today app's /api/sync-token), verified here against the
  *     shared JWT_SECRET. Nothing auth-related is mounted.
  *
  *   • self-contained (BETTER_AUTH_SECRET set) — this server ALSO does
@@ -147,7 +147,7 @@ if (betterAuth) {
   // callback (cookie in this same browser); we mint a one-time token and
   // send it to the app's https return URL. That URL is an Android App Link
   // (so a verified install is opened directly) AND a real web page (so an
-  // unverified install can tap "Return to DoneThis"). Either way the app
+  // unverified install can tap "Return to DoneThis Today"). Either way the app
   // exchanges the OTT for the session — see the app's useNativeAuthDeepLink.
   app.get("/native-bridge", async (ctx) => {
     const headers = ctx.req.raw.headers;

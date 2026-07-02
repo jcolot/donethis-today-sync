@@ -6,7 +6,7 @@
  * `AUTH_DATABASE_PATH`), serves the better-auth handlers at
  * `/api/auth/*`, and — paired with the `/api/sync-token` route in
  * server.ts — mints the same bearer JWT the sync routes already
- * verify. No dependency on the DoneThis app server.
+ * verify. No dependency on the DoneThis Today app server.
  *
  * It mirrors the app's `src/lib/auth.ts` but is fully env-driven so a
  * self-hoster can stand it up without code changes:
