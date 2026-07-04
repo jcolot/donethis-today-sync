@@ -27,13 +27,13 @@ import Database from "better-sqlite3";
 import nodemailer from "nodemailer";
 
 import { envBool, envList } from "./env.ts";
+import { LOGO_DATA_URI } from "./emailAssets.ts";
 
 const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:4000";
 
 const BRAND = "DoneThis Today";
 const TAGLINE = "A kind, schedule-aware todo for time-blind humans.";
 const SITE_URL = "https://donethis.today";
-const LOGO_URL = "https://app.donethis.today/logo192.png";
 const ACCENT = "#F0524B";
 
 function renderEmail(opts: {
@@ -55,7 +55,7 @@ function renderEmail(opts: {
   <div style="background:#FFF6EE;padding:32px 16px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:12px;border:1px solid #f0e6dc;">
       <tr><td style="padding:28px 32px 8px;text-align:center;">
-        <img src="${LOGO_URL}" width="56" height="56" alt="${BRAND}" style="display:inline-block;border:0;" />
+        <img src="${LOGO_DATA_URI}" width="56" height="56" alt="${BRAND}" style="display:inline-block;border:0;" />
         <div style="font-size:18px;font-weight:600;color:#2b2b2b;margin-top:10px;">${BRAND}</div>
       </td></tr>
       <tr><td style="padding:8px 32px 0;">
