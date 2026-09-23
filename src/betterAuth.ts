@@ -35,6 +35,11 @@ const BRAND = "DoneThis Today";
 const TAGLINE = "A kind, schedule-aware todo for time-blind humans.";
 const SITE_URL = "https://donethis.today";
 const ACCENT = "#F0524B";
+// Content-ID the logo is attached under (see sendEmail). Gmail strips
+// `data:` URIs from <img src>, so the wordmark rides along as an inline
+// CID attachment instead, which every major client renders without a
+// remote fetch.
+const LOGO_CID = "logo@donethis.today";
 
 function renderEmail(opts: {
   heading: string;
@@ -55,7 +60,7 @@ function renderEmail(opts: {
   <div style="background:#FFF6EE;padding:32px 16px;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:12px;border:1px solid #f0e6dc;">
       <tr><td style="padding:28px 32px 8px;text-align:center;">
-        <img src="${LOGO_DATA_URI}" width="250" alt="${BRAND}" style="display:inline-block;border:0;margin-bottom:16px;" />
+        <img src="cid:${LOGO_CID}" width="250" height="41" alt="${BRAND}" style="display:inline-block;border:0;margin-bottom:16px;" />
       </td></tr>
       <tr><td style="padding:8px 32px 0;">
         <h1 style="font-size:20px;color:#2b2b2b;margin:0 0 14px;">${heading}</h1>
@@ -127,6 +132,14 @@ async function sendEmail(
     subject,
     html: body.html,
     text: body.text,
+    attachments: [
+      {
+        filename: "donethis-today.png",
+        path: LOGO_DATA_URI,
+        cid: LOGO_CID,
+        contentDisposition: "inline",
+      },
+    ],
   });
 }
 
